@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<!-- SON SİREN — tarayıcıda çalışan zombi FPS oyunu. Bu dosyaya çift tıklayarak oyunu açabilirsin. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>LAST SIREN</title>
+  <meta name="theme-color" content="#080b0e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game" data-i18n-label="gameView"></canvas>
+
+  <div id="hud" hidden>
+    <div id="scope" hidden></div>
+    <div id="items"></div>
+    <div id="cross"><b></b><b></b><b></b><b></b></div>
+    <div id="hit"><b></b><b></b><b></b><b></b></div>
+    <div id="dmg"></div>
+    <div id="marker"><span></span><em id="mdist"></em></div>
+    <div class="tl"><h2 id="objective"></h2><p id="objsub"></p></div>
+    <div class="tr"><strong id="score">0</strong><span id="wave"></span></div>
+    <div class="announce"><h1 id="banner"></h1><p id="bannersub"></p></div>
+    <p id="subtitle"></p>
+    <p id="toast"></p>
+    <div id="prompt"><span></span></div>
+    <div id="progress"><i id="progfill"></i></div>
+    <div class="bl">
+      <div class="hprow"><span id="hp">100</span><div class="bar"><i id="hpfill"></i></div></div>
+      <div class="stamina"><i id="stam"></i></div>
+      <p class="kit"><kbd>H</kbd> <span data-i18n="firstAid">First aid</span> <b id="meds">1</b> <kbd>G</kbd> <span data-i18n="molotov">Molotov</span> <b id="mols">1</b> <kbd>B</kbd> <span data-i18n="parts">Parts</span> <b id="nparts">1</b></p>
+    </div>
+    <div class="br">
+      <p><span id="wkind"></span><b id="wname"></b></p>
+      <div class="ammo"><span id="mag">0</span><span id="res">0</span></div>
+      <div id="slots"></div>
+    </div>
+    <div id="fps"></div>
+    <!-- Dokunmatik kontroller: yalnızca parmakla oynanırken görünür (bkz. touch.js) -->
+    <div id="touch">
+      <div id="stick"><i></i></div>
+      <button data-t="fire" data-i18n-label="kFire" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21h6V10c0-3-1.5-5.5-3-7-1.5 1.500-3 4-3 7zM9 17h6"/></svg></button>
+      <button data-t="aim" data-i18n-label="kAim" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14M12 2v6M12 16v6M2 12h6M16 12h6"/></svg></button>
+      <button data-t="reload" data-i18n-label="kReload" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.100-5M17 3v4h-4"/></svg></button>
+      <button data-t="jump" data-i18n-label="kJump" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12l6-6 6 6M6 18l6-6 6 6"/></svg></button>
+      <button data-t="crouch" data-i18n-label="kCrouch" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l6 6 6-6M6 12l6 6 6-6"/></svg></button>
+      <button data-t="melee" data-i18n-label="kMelee" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l9-9M10 8l6 6M16 3v3M21 8h-3M20 4l-2 2"/></svg></button>
+      <button data-t="swap" data-i18n-label="kWeapon" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15l-4-4M20 15H5l4 4"/></svg></button>
+      <button data-t="molotov" data-i18n-label="kMolotov" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 22h6l1-1v-7l-2.500-3V8h-3v3L8 14v7zM12 5c-2-1-.5-2.500 0-4 .5 1.500 2 3 0 4"/></svg><b id="tmols">1</b></button>
+      <button data-t="heal" data-i18n-label="kHeal" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/></svg><b id="tmeds">1</b></button>
+      <button data-t="use" data-i18n-label="kUse" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg></button>
+      <button data-t="torch" data-i18n-label="kTorch" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4l-2 3v11h-4V10L8 7zM8 7h8"/></svg></button>
+      <button data-t="mods" data-i18n-label="kMods" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10.500h6v3H2zM8 8.500h14v7H8zM12.500 8.500v7M17 8.500v7"/></svg><b id="tparts">1</b></button>
+      <button data-t="pause" data-i18n-label="kPause" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+    </div>
+    <p id="rotate" data-i18n="rotate">Turn your phone sideways</p>
+  </div>
+
+  <section class="screen" id="loading">
+    <h1 class="logo" data-i18n="title">LAST SIREN</h1>
+    <div class="loadbar"><i id="loadfill"></i></div>
+    <p id="loadtext" data-i18n="load0">Getting ready</p>
+  </section>
+
+  <section class="screen side" id="menu" hidden>
+    <h1 class="logo" data-i18n="title">LAST SIREN</h1>
+    <p class="tag" data-i18n="tag"></p>
+    <nav>
+      <button id="b-campaign" class="big"><span data-i18n="campaign">Campaign</span> <small data-i18n="campaignSub"></small></button>
+      <button id="b-endless" class="big"><span data-i18n="endless">Endless Night</span> <small data-i18n="endlessSub"></small></button>
+      <button id="b-settings" data-i18n="settings">Settings</button>
+      <button id="b-controls" data-i18n="controls">Controls</button>
+      <button id="b-install" data-i18n="install" hidden>Install the game</button>
+    </nav>
+    <div class="seg" role="group" data-i18n-label="difficulty">
+      <button data-diff="easy" aria-pressed="false" data-i18n="easy">Easy</button><button data-diff="normal" aria-pressed="true" data-i18n="normal">Normal</button><button data-diff="hard" aria-pressed="false" data-i18n="hard">Hard</button>
+    </div>
+    <p id="best"></p>
+    <p class="hint" id="ioshint" data-i18n="iosInstall" hidden></p>
+    <p class="hint" data-i18n="hint"></p>
+  </section>
+
+  <section class="screen side" id="pause" hidden>
+    <h1 data-i18n="paused">Paused</h1>
+    <nav><button id="b-resume" class="big" data-i18n="resume">Resume</button><button id="b-mods" data-i18n="mods">Weapon attachments</button><button id="b-settings2" data-i18n="settings">Settings</button><button id="b-controls2" data-i18n="controls">Controls</button><button id="b-restart" data-i18n="restart">Restart</button><button id="b-quit" data-i18n="quit">Main menu</button></nav>
+  </section>
+
+  <section class="screen side" id="mods" hidden>
+    <h1 data-i18n="mods">Weapon attachments</h1>
+    <p class="tag" data-i18n="modsSub"></p>
+    <p id="modparts"></p>
+    <div id="modlist"></div>
+    <nav><button id="b-modclose" class="big" data-i18n="close">Back to the game</button></nav>
+  </section>
+
+  <section class="screen side" id="settings" hidden>
+    <h1 data-i18n="settings">Settings</h1>
+    <div class="form">
+      <label for="s-lang" data-i18n="sLang">Language</label><select id="s-lang"><option value="en" lang="en">English</option><option value="tr" lang="tr">Türkçe</option></select>
+      <label for="s-quality" data-i18n="sQuality">Graphics quality</label><select id="s-quality"><option value="auto" data-i18n="auto">Automatic</option><option value="low" data-i18n="low">Low</option><option value="medium" data-i18n="medium">Medium</option><option value="high" data-i18n="high">High</option></select>
+      <p id="gpu"></p><button id="b-reload" data-i18n="reloadNow" hidden>Reload now</button>
+      <label for="s-sens"><span data-i18n="sSens">Mouse sensitivity</span> <output id="s-sens-v"></output></label><input id="s-sens" type="range" min="0.1" max="4" step="0.05">
+      <label for="s-fov"><span data-i18n="sFov">Field of view</span> <output id="s-fov-v"></output></label><input id="s-fov" type="range" min="60" max="100" step="1">
+      <label for="s-vol"><span data-i18n="sVol">Volume</span> <output id="s-vol-v"></output></label><input id="s-vol" type="range" min="0" max="1" step="0.01">
+      <label for="s-glow"><span data-i18n="sGlow">Light glow</span> <output id="s-glow-v"></output></label><input id="s-glow" type="range" min="0" max="1" step="0.05">
+      <label class="check"><input id="s-full" type="checkbox"> <span data-i18n="fullscreen">Full screen</span> <kbd>F</kbd></label>
+      <label class="check"><input id="s-auto" type="checkbox"> <span data-i18n="sAuto"></span></label>
+      <label class="check"><input id="s-fps" type="checkbox"> <span data-i18n="sFps">Show FPS</span></label>
+      <label class="check"><input id="s-saver" type="checkbox"> <span data-i18n="sSaver">Battery saver (30 FPS)</span></label>
+    </div>
+    <nav><button data-back data-i18n="back">Back</button></nav>
+  </section>
+
+  <section class="screen side" id="controls" hidden>
+    <h1 data-i18n="controls">Controls</h1>
+    <dl class="keys" id="touchkeys">
+      <dt data-i18n="tLeft"></dt><dd data-i18n="tLeftD"></dd>
+      <dt data-i18n="tRight"></dt><dd data-i18n="tRightD"></dd>
+    </dl>
+    <dl class="keys" id="deskkeys">
+      <dt>W A S D</dt><dd data-i18n="kMove"></dd>
+      <dt>Shift</dt><dd data-i18n="kRun"></dd>
+      <dt>C</dt><dd data-i18n="kCrouch"></dd>
+      <dt data-i18n="kSpace"></dt><dd data-i18n="kJump"></dd>
+      <dt data-i18n="kLeft"></dt><dd data-i18n="kFire"></dd>
+      <dt data-i18n="kRight"></dt><dd data-i18n="kAim"></dd>
+      <dt>R</dt><dd data-i18n="kReload"></dd>
+      <dt>V</dt><dd data-i18n="kMelee"></dd>
+      <dt data-i18n="kDigits"></dt><dd data-i18n="kWeapon"></dd>
+      <dt>Q</dt><dd data-i18n="kLast"></dd>
+      <dt>E</dt><dd data-i18n="kUse"></dd>
+      <dt>T</dt><dd data-i18n="kTorch"></dd>
+      <dt>G</dt><dd data-i18n="kMolotov"></dd>
+      <dt>H</dt><dd data-i18n="kHeal"></dd>
+      <dt>B</dt><dd data-i18n="kMods"></dd>
+      <dt>F</dt><dd data-i18n="kFull"></dd>
+      <dt>Esc</dt><dd data-i18n="kPause"></dd>
+    </dl>
+    <nav><button data-back data-i18n="back">Back</button></nav>
+  </section>
+
+  <section class="screen side" id="over" hidden>
+    <h1 id="overtitle"></h1><p id="oversub" class="tag"></p><dl id="stats" class="keys"></dl>
+    <nav><button id="b-retry" class="big" data-i18n="again">Play again</button><button id="b-menu" data-i18n="quit">Main menu</button></nav>
+  </section>
+
+  <section class="screen" id="error" hidden><h1 data-i18n="errTitle">The game could not start</h1><p id="errtext"></p></section>
+  <noscript><p>This game needs JavaScript. / Bu oyun için JavaScript gereklidir.</p></noscript>
+
+  <!-- Yükleme sırası önemlidir: her dosya yalnızca kendinden öncekilere dayanır. -->
+  <script src="lib/three.min.js"></script>
+  <script src="js/core/utils.js"></script>
+  <script src="js/core/settings.js"></script>
+  <script src="js/core/i18n.js"></script>
+  <script src="js/core/input.js"></script>
+  <script src="js/core/pwa.js"></script>
+  <script src="js/gfx/textures.js"></script>
+  <script src="js/gfx/shaders.js"></script>
+  <script src="js/gfx/lightvolume.js"></script>
+  <script src="js/gfx/pipeline.js"></script>
+  <script src="js/gfx/sdf.js"></script>
+  <script src="js/world/builder.js"></script>
+  <script src="js/world/physics.js"></script>
+  <script src="js/world/props.js"></script>
+  <script src="js/world/map.js"></script>
+  <script src="js/gfx/fx.js"></script>
+  <script src="js/entities/zombieModel.js"></script>
+  <script src="js/entities/zombies.js"></script>
+  <script src="js/entities/player.js"></script>
+  <script src="js/systems/mods.js"></script>
+  <script src="js/entities/weaponModels.js"></script>
+  <script src="js/entities/weapons.js"></script>
+  <script src="js/systems/audio.js"></script>
+  <script src="js/systems/touch.js"></script>
+  <script src="js/systems/hud.js"></script>
+  <script src="js/systems/items.js"></script>
+  <script src="js/systems/markers.js"></script>
+  <script src="js/systems/director.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Gizli ayarlar asla repoya girmez
+.env
+.env.*
+*.pem
+*.key
+
+# Yalnızca bu bilgisayara ait dosyalar
+.claude/
+Thumbs.db
+.DS_Store
