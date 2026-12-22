@@ -136,7 +136,8 @@
     const rgb = new Float32Array(COUNT * 3), dir = new Float32Array(COUNT * 3);
     accumulate(lights.filter((l) => !l.powered), occ, rgb, dir);
     const off = encode(rgb, dir, sky, solid); await progress(0.6);
-    accumulate(lights.filter((l) => l.powered), occ, rgb, dir);
+    const powered = lights.filter((l) => l.powered); if (!powered.length) { await progress(1); return { off, on: off }; } // elektriğe bağlı ışık yoksa ikinci pişirmeye gerek yok
+    accumulate(powered, occ, rgb, dir);
     const on = encode(rgb, dir, sky, solid); await progress(1);
     return { off, on };
   }

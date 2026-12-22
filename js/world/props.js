@@ -6,8 +6,8 @@
   'use strict';
   const L = SS.textures.L, P = SS.physics, U = SS.U;
   const rnd = U.rng(4242);
-  /** Haritanın topladığı veriler; map.js bunları kullanır. */
-  const out = { lights: [], fires: [], beacons: [], barrels: [], lampSpots: [] };
+  /** Kurulan alanın topladığı veriler; area.js her alan için yeniler. */
+  const out = { lights: [], fires: [], beacons: [], sounds: [], barrels: [], lampSpots: [] };
   const IRON = [0.32, 0.33, 0.35], DARK = [0.16, 0.16, 0.17], v = new THREE.Vector3();
 
   /** Yapıcının o anki yerel uzayında çarpışma kutusu ekler. */

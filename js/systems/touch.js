@@ -7,8 +7,8 @@
   'use strict';
   const I = SS.input, U = SS.U, R = 52, DEAD = 0.14, LOOK = 3.1, CONE = 0.15;
   /** Basılı tutulan düğmeler, aç/kapa düğmeler ve menü düğmeleri → ne yaptıkları. */
-  const HOLD = { fire: 'Mouse0', jump: 'Space', reload: 'KeyR', melee: 'KeyV', molotov: 'KeyG', heal: 'KeyH', use: 'KeyE', torch: 'KeyT' }, TOGGLE = { aim: 'Mouse2', crouch: 'KeyC' };
-  const fingers = new Map(), btn = {}; let layer, stick, knob, useOn = false, stickId = null;
+  const HOLD = { fire: 'Mouse0', jump: 'Space', reload: 'KeyR', melee: 'KeyV', molotov: 'KeyG', heal: 'KeyH', use: 'KeyE', torch: 'KeyT', order: 'KeyZ' }, TOGGLE = { aim: 'Mouse2', crouch: 'KeyC' };
+  const fingers = new Map(), btn = {}; let layer, stick, knob, useOn = false, shopOn = false, orderOn = false, stickId = null;
 
   /** Dokunmatik kipi açar/kapatır; arayüz düzeni body.touch sınıfıyla değişir. */
   function mode(on) { if (I.touch === on) return; I.touch = on; document.body.classList.toggle('touch', on); I.clear(); SS.events.emit('touchmode', on); }
@@ -23,7 +23,7 @@
   function down(e) {
     if (e.pointerType === 'mouse' || !I.enabled || fingers.has(e.pointerId)) return; e.preventDefault(); const b = e.target.closest('[data-t]'), name = b && b.dataset.t, f = { x: e.clientX, y: e.clientY, look: false, code: null, name };
     try { layer.setPointerCapture(e.pointerId); } catch (err) { console.info('[dokunma] parmak yakalanamadı:', err.message); }
-    if (name === 'pause' || name === 'mods') { SS.events.emit('ui', name); return; } if (name === 'swap') { I.scroll(1); f.flash = b; b.classList.add('on'); }
+    if (name === 'pause' || name === 'mods' || name === 'shop') { SS.events.emit('ui', name); return; } if (name === 'swap') { I.scroll(1); f.flash = b; b.classList.add('on'); }
     else if (TOGGLE[name]) { setToggle(name, !b.classList.contains('on')); f.look = name === 'aim'; } else if (HOLD[name]) { f.code = HOLD[name]; f.flash = b; b.classList.add('on'); I.press(f.code); f.look = name === 'fire'; }
     else if (e.clientX < innerWidth * 0.42 && stickId === null) { stickId = e.pointerId; f.stick = true; stick.classList.add('on'); stick.style.left = (e.clientX - R) + 'px'; stick.style.top = (e.clientY - R) + 'px'; stick.style.bottom = 'auto'; } else f.look = true;
     fingers.set(e.pointerId, f);
@@ -54,6 +54,12 @@
   /** Al/kullan düğmesini yalnızca yakında kullanılabilir bir şey varken gösterir. */
   function prompt(on) { if (on === useOn || !btn.use) return; useOn = on; btn.use.classList.toggle('show', on); if (!on) { I.release('KeyE'); btn.use.classList.remove('on'); } }
 
+  /** Dükkân düğmesini yalnızca dükkân açıkken gösterir. */
+  function shop(on) { if (on === shopOn || !btn.shop) return; shopOn = on; btn.shop.classList.toggle('show', on); }
+
+  /** Emir düğmesini yalnızca duvarda savaşçı varken gösterir. */
+  function order(on) { if (on === orderOn || !btn.order) return; orderOn = on; btn.order.classList.toggle('show', on); if (!on) { I.release('KeyZ'); btn.order.classList.remove('on'); } }
+
   /** Olayları bağlar ve kontroller ekranındaki simge listesini düğmelerin kendisinden üretir. */
   function init() {
     layer = document.getElementById('touch'); stick = document.getElementById('stick'); knob = stick.firstElementChild; for (const b of layer.querySelectorAll('[data-t]')) btn[b.dataset.t] = b;
@@ -61,5 +67,5 @@
     const list = document.getElementById('touchkeys'); for (const k in btn) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.append(btn[k].querySelector('svg').cloneNode(true)); dd.dataset.i18n = btn[k].dataset.i18nLabel; list.append(dt, dd); } SS.i18n.apply();
     addEventListener('pointerdown', (e) => mode(e.pointerType !== 'mouse'), true);
   }
-  SS.touch = { init, update, prompt, mode };
+  SS.touch = { init, update, prompt, shop, order, mode };
 })(window.SS);

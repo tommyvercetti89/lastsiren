@@ -7,7 +7,7 @@
 (function (SS) {
   'use strict';
   /** Hangi silaha hangi eklentiler takılabilir. */
-  const FOR = { pistol: ['suppressor', 'extmag', 'laser'], smg: ['suppressor', 'extmag', 'laser', 'grip'], shotgun: ['choke', 'extmag', 'laser'], rifle: ['suppressor', 'extmag', 'laser', 'grip'], sniper: ['suppressor', 'extmag'] };
+  const FOR = { pistol: ['suppressor', 'extmag', 'laser'], smg: ['suppressor', 'extmag', 'laser', 'grip'], shotgun: ['choke', 'extmag', 'laser'], rifle: ['suppressor', 'extmag', 'laser', 'grip'], sniper: ['suppressor', 'extmag'], mgun: [] };
   /** Susturucunun namluya eklediği uzunluk (metre). */
   const SUP_LEN = { pistol: 0.125, smg: 0.14, rifle: 0.155, sniper: 0.18 };
   /** Eklentilerin etkisi. d: silah değerlerinin KOPYASI (asıl tanım hiç değişmez), id: silah. */
@@ -23,6 +23,9 @@
 
   /** Yeni oyun: bir parçayla başlanır ki oyuncu eklentileri hemen deneyebilsin. */
   function reset() { parts = 1; owned.clear(); fitted.clear(); }
+  /** Kayıt noktası için kopya alır / geri yükler. */
+  const snapshot = () => ({ parts, owned: [...owned], fitted: [...fitted] });
+  function restore(s) { parts = s.parts; owned.clear(); fitted.clear(); s.owned.forEach((k) => owned.add(k)); s.fitted.forEach((k) => fitted.add(k)); SS.events.emit('mods'); }
   /** Parça kazandırır. @param {number} [n] adet (geçersiz veya negatifse yok sayılır). */
   function addPart(n) { n = n === undefined ? 1 : Math.floor(Number(n)); if (!Number.isFinite(n) || n <= 0) return; parts += n; SS.events.emit('mods'); }
 
@@ -38,5 +41,5 @@
   /** Silahın temel değerlerinden, takılı eklentilerle etkin değerleri üretir. */
   function apply(id, base) { const d = Object.assign({}, base); for (const m of FOR[id]) if (has(id, m)) EFFECT[m](d, id); return d; }
 
-  SS.mods = { FOR, SUP_LEN, reset, addPart, toggle, has, owns, apply, get parts() { return parts; } };
+  SS.mods = { FOR, SUP_LEN, reset, snapshot, restore, addPart, toggle, has, owns, apply, get parts() { return parts; } };
 })(window.SS);

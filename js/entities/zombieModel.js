@@ -77,27 +77,28 @@
 
   /**
    * Bir görünümün verilen ayrıntı düzeyindeki geometrisi.
-   * @param {object} o LOOKS öğesi. @param {number[]} cells [gövde, baş, el] hücre boyu.
+   * @param {object} o LOOKS öğesi. Kurtulan savaşçılar kendi gövdesini verir: o.prims, o.style, o.head {zones, hi} (bkz. fighterModel.js).
+   * @param {number[]} cells [gövde, baş, el] hücre boyu.
    */
   function geometry(o, cells) {
-    const prims = primitives(o), wide = 0.30 * o.bulk + 0.38, hx = BONES[B.handL].j[0], hy = BONES[B.handL].j[1], pos = [], idx = [], split = cells[0] !== cells[1];
+    const prims = (o.prims || primitives)(o), look = o.style || style, wide = 0.30 * o.bulk + 0.38, hx = BONES[B.handL].j[0], hy = BONES[B.handL].j[1], pos = [], idx = [], split = cells[0] !== cells[1];
     const add = (lo, hi, c, filter) => { const m = S.mesh(filter ? prims.filter(filter) : prims, lo, hi, c), b = pos.length / 3; for (const v of m.pos) pos.push(v); for (const i of m.idx) idx.push(i + b); };
     if (split) {
-      const small = { hand: 1, nail: 1 }, headZ = { head: 1, face: 1, jaw: 1, socket: 1, eye: 1, mouth: 1, hair: 1 };
-      add([-wide, -0.03, -0.30], [wide, 1.56, 0.34], cells[0], (p) => !small[p.zone] && !(headZ[p.zone] && !(p.a && p.zone === 'face' && p.a[1] < 1.5))); add([-0.14, 1.50, -0.18], [0.14, 1.83, 0.17], cells[1], (p) => headZ[p.zone]);
+      const small = { hand: 1, nail: 1 }, headZ = Object.assign({ head: 1, face: 1, jaw: 1, socket: 1, eye: 1, mouth: 1, hair: 1 }, o.head && o.head.zones);
+      add([-wide, -0.03, -0.30], [wide, 1.56, 0.34], cells[0], (p) => !small[p.zone] && !(headZ[p.zone] && !(p.a && p.zone === 'face' && p.a[1] < 1.5))); add([-0.14, 1.50, -0.18], o.head ? o.head.hi : [0.14, 1.83, 0.17], cells[1], (p) => headZ[p.zone]);
       for (const s of [1, -1]) add([Math.min(s * (hx - 0.05), s * (hx + 0.24)), hy - 0.25, -0.10], [Math.max(s * (hx - 0.05), s * (hx + 0.24)), hy + 0.06, 0.12], cells[2], (p) => small[p.zone]);
     } else add([-wide - 0.14, -0.05, -0.32], [wide + 0.14, 1.86, 0.36], cells[0]);
-    const n = pos.length / 3, nr0 = S.normals(pos, idx), col = new Uint8Array(n * 4), mat = new Uint8Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), rnd = U.rng(5);
+    const n = pos.length / 3, nr0 = S.normals(pos, idx), uv = new Float32Array(n * 2), col = new Uint8Array(n * 4), mat = new Uint8Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), rnd = U.rng(5);
     for (let i = 0; i < n; i++) {
-      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], p = S.nearest(prims, x, y, z), st = style(p, o, x, y, z, rnd);
+      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], p = S.nearest(prims, x, y, z), st = look(p, o, x, y, z, rnd);
       const ao = U.clamp(S.evalAll(prims, x + nr0[i * 3] * 0.07, y + nr0[i * 3 + 1] * 0.07, z + nr0[i * 3 + 2] * 0.07) / 0.062, 0.22, 1);
       for (let q = 0; q < 3; q++) { col[i * 4 + q] = U.clamp(st.c[q], 0, 1) * 255; pos[i * 3 + q] += nr0[i * 3 + q] * st.puff; } col[i * 4 + 3] = ao * 255;
-      mat[i * 4] = st.lay; mat[i * 4 + 1] = 0; mat[i * 4 + 2] = p.zone === 'eye' ? 220 : p.zone === 'mouth' ? 200 : 128; mat[i * 4 + 3] = st.kind;
+      if (st.tint !== undefined) { uv[i * 2] = st.tint; uv[i * 2 + 1] = 1 + st.cloth; } /* yaşayanlar: malzeme sınırı köşelerde oranlı (bkz. fighterModel.js) */ mat[i * 4] = st.lay; mat[i * 4 + 1] = 0; mat[i * 4 + 2] = st.gl ? st.gl : p.zone === 'eye' ? 220 : p.zone === 'mouth' ? 200 : 128; mat[i * 4 + 3] = st.kind;
       const ws = p.bones.map((b) => ({ b, w: 1 / Math.pow(boneDist(b, x, y, z) + 0.012, 5) })).sort((q, r) => r.w - q.w).slice(0, 3), sum = ws.reduce((q, r) => q + r.w, 0); let left = 255;
       for (let q = 0; q < 3; q++) { const e = ws[q]; si[i * 4 + q] = e ? e.b : 0; const v = q === 2 ? left : e ? Math.round(e.w / sum * 255) : 0; sw[i * 4 + q] = Math.min(left, v); left -= sw[i * 4 + q]; }
     }
     const nr = S.normals(pos, idx), g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
     g.setAttribute('mat', new THREE.BufferAttribute(mat, 4, false)); g.setAttribute('skinI', new THREE.BufferAttribute(si, 4, false)); g.setAttribute('skinW', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1)); g.instanceCount = 0; return g;
   }
 
@@ -106,5 +107,5 @@
     const levels = [[0.030, 0.0125, 0.0125], [0.045, 0.026, 0.026], [0.062, 0.062, 0.062]], out = [];
     for (let i = 0; i < LOOKS.length; i++) { out.push(levels.map((c) => geometry(LOOKS[i], c))); await progress((i + 1) / LOOKS.length); } return out;
   }
-  SS.zombieModel = { BONES, B, LOOKS, build };
+  SS.zombieModel = { BONES, B, LOOKS, geometry, build };
 })(window.SS);

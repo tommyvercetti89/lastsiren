@@ -104,7 +104,7 @@ void main(){
   vec4 p=vec4(position,1.0); vec3 n=normal;
 #ifdef SKINNED
   mat4 m=bone(skinI.x)*skinW.x+bone(skinI.y)*skinW.y+bone(skinI.z)*skinW.z;
-  vBind=position; vBindN=normal; vK=vec3(step(mat.x,16.0),1.0-step(0.5,abs(mat.w-1.0)),step(7.5,mat.w)); vTint=vec4(iA.yzw,0.0); vFx=iB; p=m*p; n=mat3(m)*n;
+  vBind=position; vBindN=normal; vK=vec3(mix(step(mat.x,16.0),uv.y-1.0,step(0.5,uv.y)),max(1.0-step(0.5,abs(mat.w-1.0)),uv.x),step(7.5,mat.w)); vTint=vec4(iA.yzw,0.0); vFx=iB; p=m*p; n=mat3(m)*n;
 #else
  #ifdef INSTANCED
   p=instanceMatrix*p; n=mat3(instanceMatrix)*n;
@@ -149,9 +149,10 @@ void main(){
   vec4 a; vec4 nt; vec3 N=Ng;
 #ifdef SKINNED
   // Kumaş-ten sınırı üçgen kenarlarını izlemesin diye iki doku yumuşak ağırlıkla karıştırılır.
-  vec3 w=abs(vBindN); vec2 uv=(w.x>w.z?vBind.zy:vBind.xy)*2.7; float cl=smoothstep(0.38,0.62,vK.x), ed=vBind.z>0.045?length(vec2(abs(vBind.x)-0.030,vBind.y-1.655)):1.0, eye=1.0-smoothstep(0.0085,0.0115,ed);
+  vec3 w=abs(vBindN); vec2 uv=(w.x>w.z?vBind.zy:vBind.xy)*2.7; float cl=smoothstep(0.38,0.62,vK.x), live=step(vFx.z,-0.5), ed=vBind.z>0.045?length(vec2(abs(vBind.x)-0.030,(vBind.y-1.655)*(1.0+live*0.8))):1.0, eye=1.0-smoothstep(0.0085,0.0115,ed);
   a=mix(texture(uAlb,vec3(uv,17.0)),texture(uAlb,vec3(uv,15.0)),cl); nt=texture(uNrm,vec3(uv,cl>0.5?15.0:17.0));
-  if(uSimple<0.5) N=perturb(Ng,vP,uv,(nt.xy*2.0-1.0)*1.3);
+  if(uSimple<0.5) N=perturb(Ng,vP,uv,(nt.xy*2.0-1.0)*mix(1.3,0.25,live*(1.0-cl)));
+  a.rgb=mix(a.rgb,vec3(0.86+0.14*a.g),live*(1.0-cl)*0.92); // yaşayan tende damar ve morluk dokusu yok
   a.rgb*=mix(vec3(1.0),vTint.rgb*1.35,smoothstep(0.38,0.62,vK.y));
   // Aldığı yaralar arttıkça kan lekeleri yayılır (vFx.x)
   float bl=smoothstep(0.0,0.12,vFx.x-1.0+texture(uNrm,vec3(vBind.xy*0.9+vFx.yy,17.0)).a);
@@ -161,7 +162,8 @@ void main(){
 #endif
   #ifdef SKINNED
   // Göz çevresi çukur ve koyu; gözün kendisi donuk. Konumdan hesaplanır, üçgen sıklığından etkilenmez.
-  vec3 base=mix(vC.rgb*mix(0.32,1.0,smoothstep(0.011,0.026,ed)),vec3(0.62,0.58,0.50),eye); vec3 alb=a.rgb*base;
+  // Yaşayan insanda (live=1) göz çevresi doğal, gözün ortasında koyu iris vardır.
+  vec3 base=mix(vC.rgb*mix(mix(0.32,0.66,live),1.0,smoothstep(0.011,0.026-live*0.008,ed)),mix(vec3(0.62,0.58,0.50),mix(vec3(0.17,0.11,0.08),vec3(0.56,0.54,0.51),smoothstep(0.0048,0.0062,ed)),live),eye); vec3 alb=a.rgb*base;
 #else
   vec3 alb=a.rgb*vC.rgb;
 #endif
@@ -208,7 +210,7 @@ void main(){
     col+=a.rgb*a.rgb*vC.rgb*vC.rgb*em*p;
   }
 #ifdef SKINNED
-  col=mix(col,col*0.45+vFx.z*vec3(1.0,0.62,0.26)*0.22,eye); // gözler
+  col=mix(col,col*mix(0.45,0.85,live)+max(vFx.z,0.0)*vec3(1.0,0.62,0.26)*0.22,eye); // gözler
   // Yanan zombi: ten kömürleşir, çatlaklarda titreyen kor görünür.
   if(vFx.w>0.0){ float e=texture(uNrm,vec3(vBind.xy*1.7+vec2(0.0,-uTime*0.12),17.0)).a; col=col*0.55+vec3(1.0,0.26,0.05)*smoothstep(0.52,0.80,e)*vFx.w*1.5; }
 #endif

@@ -6,7 +6,7 @@
   'use strict';
   const down = {}, pressed = {}; let mx = 0, my = 0, wheel = 0, canvas = null, enabled = false, touch = false; const axis = { x: 0, y: 0 }; // axis: dokunmatik çubuk (-1..1)
   /** Oyunda kullanılan ve tarayıcı davranışı engellenecek tuşlar. */
-  const OWN = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyE', 'KeyF', 'KeyT', 'KeyB', 'KeyG', 'KeyH', 'KeyQ', 'KeyV', 'KeyC', 'Space', 'ShiftLeft', 'ControlLeft', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);
+  const OWN = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyE', 'KeyF', 'KeyT', 'KeyB', 'KeyG', 'KeyH', 'KeyQ', 'KeyV', 'KeyC', 'KeyX', 'KeyZ', 'Space', 'ShiftLeft', 'ControlLeft', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);
 
   function press(code) { if (!down[code]) pressed[code] = true; down[code] = true; }
   function release(code) { down[code] = false; }

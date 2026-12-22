@@ -4,14 +4,14 @@
  * Yalnızca bu oyunun kendi dosyalarına karışır. Yeni bir dosya eklenirse FILES listesine de yazılmalıdır.
  */
 'use strict';
-const PREFIX = 'last-siren-', CACHE = PREFIX + 'v1', WAIT = 4000;
+const PREFIX = 'last-siren-', CACHE = PREFIX + 'v4', WAIT = 4000;
 const FILES = [
   'index.html', 'manifest.webmanifest', 'css/style.css', 'lib/three.min.js',
-  'js/core/utils.js', 'js/core/settings.js', 'js/core/i18n.js', 'js/core/input.js', 'js/core/pwa.js',
+  'js/core/utils.js', 'js/core/settings.js', 'js/core/i18n.js', 'js/core/input.js', 'js/core/pwa.js', 'js/core/progress.js',
   'js/gfx/textures.js', 'js/gfx/shaders.js', 'js/gfx/lightvolume.js', 'js/gfx/pipeline.js', 'js/gfx/sdf.js', 'js/gfx/fx.js',
-  'js/world/builder.js', 'js/world/physics.js', 'js/world/props.js', 'js/world/map.js',
-  'js/entities/zombieModel.js', 'js/entities/zombies.js', 'js/entities/player.js', 'js/entities/weaponModels.js', 'js/entities/weapons.js',
-  'js/systems/mods.js', 'js/systems/audio.js', 'js/systems/touch.js', 'js/systems/hud.js', 'js/systems/items.js', 'js/systems/markers.js', 'js/systems/director.js', 'js/main.js',
+  'js/world/builder.js', 'js/world/physics.js', 'js/world/props.js', 'js/world/area.js', 'js/world/map.js', 'js/world/hall.js', 'js/world/camp.js',
+  'js/entities/barricades.js', 'js/entities/wall.js', 'js/entities/zombieModel.js', 'js/entities/zombies.js', 'js/entities/player.js', 'js/entities/weaponModels.js', 'js/entities/weapons.js', 'js/entities/mgun.js', 'js/entities/fighterModel.js', 'js/entities/fighterPose.js', 'js/entities/fighters.js',
+  'js/systems/mods.js', 'js/systems/audio.js', 'js/systems/touch.js', 'js/systems/hud.js', 'js/systems/items.js', 'js/systems/markers.js', 'js/systems/shop.js', 'js/systems/cards.js', 'js/systems/orders.js', 'js/systems/siege.js', 'js/systems/director.js', 'js/main.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'
 ];
 const SCOPE = new URL('./', self.location).href, KNOWN = new Set(FILES.map((f) => new URL(f, SCOPE).href));

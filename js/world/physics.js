@@ -8,7 +8,8 @@
   /**
    * Çarpışma kutusu ekler (yatayda dönebilir).
    * @param {number} cx,cz Merkez. @param {number} hx,hz Yarı boyutlar. @param {number} y0,y1 Alt/üst. @param {number} [yaw]
-   * @param {object} [o] mat: 'metal'|'stone'|'wood'|'glass'|'flesh', noShadow, noRoof, noNav, noBullet
+   * @param {object} [o] mat: 'metal'|'stone'|'wood'|'glass'|'flesh', noShadow, noRoof, noNav, noBullet,
+   *   soft: kırılabilir engel — yol bulma içinden geçer ama mümkünse çevresini yeğler (bkz. barricades.js)
    * @returns {object} Kutu (sonradan active=false yapılarak kaldırılabilir).
    */
   function add(cx, cz, hx, hz, y0, y1, yaw, o) {
@@ -78,7 +79,7 @@
 
   // --- Yol bulma: oyuncudan dışa yayılan "akış alanı" -------------------------------------
   // Her zombi için ayrı yol aramak yerine tek alan hesaplanır; 30 zombi aynı alanı okur.
-  const CS = 0.5, N = 208, HALF = 52, blockedCell = new Uint8Array(N * N), cost = new Uint8Array(N * N), dist = new Uint16Array(N * N), INF = 65535;
+  const CS = 0.5, N = 208, HALF = 52, blockedCell = new Uint8Array(N * N), cost = new Uint8Array(N * N), dist = new Uint16Array(N * N), INF = 65535, SOFT = 16;
   const idx = (x, z) => { const i = Math.floor((x + HALF) / CS), j = Math.floor((z + HALF) / CS); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
 
   /** Çarpışma kutularından yürünebilir ızgarayı çıkarır (kapı açılınca yeniden çağrılır). */
@@ -89,21 +90,23 @@
       const i0 = Math.max(0, Math.floor((b.cx - b.rad - R + HALF) / CS)), i1 = Math.min(N - 1, Math.floor((b.cx + b.rad + R + HALF) / CS)), j0 = Math.max(0, Math.floor((b.cz - b.rad - R + HALF) / CS)), j1 = Math.min(N - 1, Math.floor((b.cz + b.rad + R + HALF) / CS));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const rx = (i + 0.5) * CS - HALF - b.cx, rz = (j + 0.5) * CS - HALF - b.cz;
-        if (Math.abs(rx * b.c - rz * b.s) < b.hx + R && Math.abs(rx * b.s + rz * b.c) < b.hz + R) blockedCell[j * N + i] = 1;
+        if (Math.abs(rx * b.c - rz * b.s) < b.hx + R && Math.abs(rx * b.s + rz * b.c) < b.hz + R) { if (b.soft) cost[j * N + i] = SOFT; else blockedCell[j * N + i] = 1; }
       }
     }
     for (let i = 0; i < N; i++) blockedCell[i] = blockedCell[(N - 1) * N + i] = blockedCell[i * N] = blockedCell[i * N + N - 1] = 1;
-    for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const o = j * N + i; if (!blockedCell[o] && (blockedCell[o - 1] || blockedCell[o + 1] || blockedCell[o - N] || blockedCell[o + N])) cost[o] = 6; }
+    for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const o = j * N + i; if (!blockedCell[o] && (blockedCell[o - 1] || blockedCell[o + 1] || blockedCell[o - N] || blockedCell[o + N])) cost[o] = Math.max(cost[o], 6); }
   }
 
+  // Not: hücre maliyeti + 14, BUCKETS'tan küçük kalmalıdır; yoksa Dial algoritması yanlış sıralar.
   const BUCKETS = 32, queue = Array.from({ length: BUCKETS }, () => []);
   const NB = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]];
-  /** (x,z) hedefinden tüm haritaya uzaklık alanını hesaplar (Dial algoritması, ~3 ms). */
-  function computeFlow(x, z) {
+  /** (x,z) hedefinden tüm haritaya uzaklık alanını hesaplar (Dial algoritması, ~3 ms). more: aynı anda geçerli başka hedefler [[x,z],...]. */
+  function computeFlow(x, z, more) {
     dist.fill(INF); for (const q of queue) q.length = 0; let count = 0;
-    const s = idx(x, z); if (s < 0) return;
+    const seed = (s) => { let own = 0;
     // Oyuncu bir aracın üstündeyse en yakın boş hücreler tohum olur.
-    for (let r = 0; r < 7 && !count; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const o = s + j * N + i; if (o >= 0 && o < N * N && !blockedCell[o] && dist[o] === INF) { dist[o] = 0; queue[0].push(o); count++; } }
+    for (let r = 0; r < 7 && !own; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const o = s + j * N + i; if (o >= 0 && o < N * N && !blockedCell[o] && dist[o] === INF) { dist[o] = 0; queue[0].push(o); count++; own++; } } };
+    for (const q of more || [[x, z]]) { const s = idx(q[0], q[1]); if (s >= 0) seed(s); }
     for (let d = 0; count > 0 && d < 60000; d++) {
       const q = queue[d % BUCKETS];
       for (let k = 0; k < q.length; k++) {

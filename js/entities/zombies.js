@@ -4,7 +4,7 @@
  */
 (function (SS) {
   'use strict';
-  const M = SS.zombieModel, B = M.B, BONES = M.BONES, NB = BONES.length, MAX = 48, U = SS.U, P = SS.physics, G = SS.gfx;
+  const M = SS.zombieModel, B = M.B, BONES = M.BONES, NB = BONES.length, MAX = 48, GUESTS = 8 /* kemik dokusunun sonunda kurtulan savaşçılara ayrılan satırlar (bkz. fighters.js) */, U = SS.U, P = SS.physics, G = SS.gfx;
   const V3 = THREE.Vector3, Q = THREE.Quaternion;
   /** Tür özellikleri: can, hız aralığı, hasar, ölçek, puan. */
   const TYPES = {
@@ -12,7 +12,7 @@
   };
   const TINTS = [[0.46, 0.27, 0.24], [0.29, 0.34, 0.42], [0.47, 0.46, 0.43], [0.34, 0.38, 0.30], [0.47, 0.41, 0.30], [0.31, 0.29, 0.34], [0.53, 0.50, 0.44], [0.23, 0.24, 0.26]];
   /** attackers: aynı anda vurabilen en çok zombi. Etrafı sarılan oyuncu bir saniyede ölmesin, kaçış şansı olsun. */
-  const tuning = { attackers: 3 }; let attacking = 0;
+  const tuning = { attackers: 3, siege: false }; /* siege: hedef oyuncu değil kamp; yolu kesen duvardır (bkz. siege.js) */ let attacking = 0;
   const list = [], seen = []; let geos, mains = [], shadows = [], mirrors = [], boneData, boneTex;
   const X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), q1 = new Q(), q2 = new Q(), v1 = new V3(), v2 = new V3(), v3 = new V3();
   // Kolların bağlama duruşundan (45°) aşağı sarkık duruşa dönüşü ve dirsek eksenleri
@@ -23,7 +23,7 @@
   async function init(profile, progress) {
     // Aynı kökten (nitelik + indeks) ama kendi örnek listesi olan kopya: gölge ve yansıma ayrı çizilir.
     const share = (src) => { const g = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(src.attributes)) if (k !== 'iA' && k !== 'iB') g.setAttribute(k, src.attributes[k]); g.setIndex(src.index); return g; };
-    geos = await M.build(progress); boneData = new Float32Array(NB * 3 * MAX * 4); boneTex = new THREE.DataTexture(boneData, NB * 3, MAX, THREE.RGBAFormat, THREE.FloatType); boneTex.minFilter = boneTex.magFilter = THREE.NearestFilter; boneTex.needsUpdate = true; G.shared.uBones.value = boneTex;
+    geos = await M.build(progress); boneData = new Float32Array(NB * 3 * (MAX + GUESTS) * 4); boneTex = new THREE.DataTexture(boneData, NB * 3, MAX + GUESTS, THREE.RGBAFormat, THREE.FloatType); boneTex.minFilter = boneTex.magFilter = THREE.NearestFilter; boneTex.needsUpdate = true; G.shared.uBones.value = boneTex;
     const mat = G.uber('SKINNED'), dm = profile.shadow ? G.depthOnly('SKINNED') : null; const inst = (g) => { for (const n of ['iA', 'iB']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); } g.instanceCount = 0; return g; };
     geos.forEach((lods, li) => {
       mains.push(lods.map((g) => { const m = new THREE.Mesh(inst(g), mat); m.frustumCulled = false; m.layers.set(1); G.scene.add(m); return g; }));
@@ -43,7 +43,7 @@
     if (list.length >= MAX - 2) removeOldest(); const row = freeRow(); if (row < 0) return null; const t = TYPES[type], tint = U.pick(TINTS), k = U.rand(0.8, 1.2);
     const o = {
       type, t, row, look: type === 'brute' ? 3 : (Math.random() * 3) | 0, scale: t.scale * U.rand(0.95, 1.05), x, z, y: P.floorAt(x, z, 0.1, 0.4, 0.1), yaw: Math.random() * 6.28, hp: t.hp * (hpMul || 1), maxHp: t.hp * (hpMul || 1), speed: U.rand(t.sp[0], t.sp[1]), cur: 0, phase: Math.random() * 6.28,
-      state: asleep ? 'idle' : 'chase', tint: tint.map((c) => c * k), gore: 0, seed: Math.random(), hide: 0, atk: 0, atkDone: false, stagger: 0, lean: new V3(), leanV: new V3(), growl: U.rand(0.5, 5), think: Math.random() * 0.3, direct: false, vx: 0, vz: 0, burn: 0, flash: 0, dead: false, deadT: 0, stuck: 0,
+      state: asleep ? 'idle' : 'chase', tint: tint.map((c) => c * k), gore: 0, seed: Math.random(), hide: 0, atk: 0, atkDone: false, stagger: 0, lean: new V3(), leanV: new V3(), growl: U.rand(0.5, 5), think: Math.random() * 0.3, direct: false, vx: 0, vz: 0, burn: 0, flash: 0, dead: false, deadT: 0, stuck: 0, wall: null,
       sty: { arm: U.rand(-0.2, 1), limp: Math.random() < 0.5 ? U.rand(0.2, 0.6) : 0, tilt: U.rand(-0.35, 0.35), hunch: U.rand(0.05, 0.4), out: U.rand(0.05, 0.3) },
       ql: BONES.map(() => new Q()), qw: BONES.map(() => new Q()), pw: BONES.map(() => new V3()), rag: null, charge: 0
     }; list.push(o); pose(o, 0); return o;
@@ -127,25 +127,32 @@
   }
 
   const flow = { x: 0, z: 0 };
-  /** Bir zombinin karar ve hareketi. pl: oyuncu {x,y,z,alive}. */
+  /**
+   * Bir zombinin karar ve hareketi. pl: oyuncu {x,y,z,alive}.
+   * Duvar savunmasında oyuncu yukarıdayken (h sonsuz sayılır) zombi onu değil akış alanını, yani kampı izler.
+   */
   function think(o, dt, pl, time) {
     const dx = pl.x - o.x, dz = pl.z - o.z, d = Math.hypot(dx, dz) || 1e-3; o.lean.addScaledVector(o.leanV, dt); o.leanV.addScaledVector(o.lean, -130 * dt).multiplyScalar(Math.exp(-11 * dt)); o.flash = Math.max(0, o.flash - dt * 5);
     if (o.burn > 0) { o.burn -= dt; o.gore = Math.min(1, o.gore + dt * 0.25); if (Math.random() < dt * 16) SS.fx.spawn({ type: 3, x: o.x + U.rand(-0.2, 0.2), y: o.y + U.rand(0.5, 1.5) * o.scale, z: o.z + U.rand(-0.2, 0.2), vy: 1.4, size: 0.24, grow: -0.1, life: 0.4, c: [2, 1.8, 1.6] }); damage(o, 38 * dt, 'body', v3.set(0, 0, 0), true); if (o.dead) return; }
     if (o.state === 'idle') { o.cur = U.damp(o.cur, 0, 4, dt); o.think -= dt; if (o.think <= 0) { o.think = 0.35; const see = pl.flashlight ? 15 : 9, fx = Math.sin(o.yaw), fz = Math.cos(o.yaw); if (pl.alive && (d < 3.2 || (d < see && (dx * fx + dz * fz) / d > -0.1 && P.sight(o.x, o.y + 1.5, o.z, pl.x, pl.y + 1.4, pl.z)))) wake(o, true); } growl(o, dt, 0.5); return; }
-    growl(o, dt, 1); let tx = 0, tz = 0, want = o.speed; const reach = o.t.reach + 0.25, dy = Math.abs(pl.y - o.y);
+    if (o.climb) { SS.wall.climb(o, dt); growl(o, dt, 1.5); return; }
+    growl(o, dt, 1); let tx = 0, tz = 0, want = o.speed; const reach = o.t.reach + 0.25, dy = Math.abs(pl.y - o.y), siege = tuning.siege, block = siege ? SS.wall : SS.barricades, h = siege && dy > 1.5 ? 1e3 : d;
     if (o.stagger > 0) { o.stagger -= dt; want = 0; }
-    o.rest = Math.max(0, (o.rest || 0) - dt);
+    o.rest = Math.max(0, (o.rest || 0) - dt); if (o.atk <= 0) o.foe = null; const foe = siege ? SS.fighters.near(o, reach) : null; if (foe) want = Math.min(want, 0.3);
     if (o.atk > 0) {
-      const at = 1 - o.atk / 0.75; o.atk -= dt; want = o.type === 'runner' ? 1.8 : o.type === 'brute' ? 1.6 : 0.4; if (!o.atkDone && at > 0.45) { o.atkDone = true; if (d < reach + 0.45 && dy < 1.9 && pl.alive) { SS.player.hurt(o.t.dmg, o.x, o.z); if (o.type === 'brute') SS.player.knock(dx / d * 8, dz / d * 8); } }
-    } else if (d < reach && dy < 1.9 && pl.alive && o.stagger <= 0 && o.rest <= 0 && (attacking < tuning.attackers || o.type === 'brute')) { attacking++; o.rest = U.rand(1.0, 1.5); o.atk = 0.75; o.atkDone = false; SS.audio.at('attack', { x: o.x, y: o.y + 1.5, z: o.z }, 0.7, o.type === 'brute' ? 0.6 : U.rand(0.85, 1.2)); }
+      const at = 1 - o.atk / 0.75; o.atk -= dt; want = o.type === 'runner' ? 1.8 : o.type === 'brute' ? 1.6 : 0.4; if (!o.atkDone && at > 0.45) { o.atkDone = true; if (o.foe) { SS.fighters.hurt(o.foe, o, reach + 0.45); o.foe = null; } else if (o.prey) { o.prey = false; SS.events.emit('devour', o); } else if (o.wall) block.damage(o.wall, o.type, o); else if (d < reach + 0.45 && dy < 1.9 && pl.alive && !(siege && SS.wall.between(o, pl))) { SS.player.hurt(o.t.dmg, o.x, o.z); if (o.type === 'brute') SS.player.knock(dx / d * 8, dz / d * 8); } }
+    } else if (d < reach && dy < 1.9 && pl.alive && o.stagger <= 0 && o.rest <= 0 && (attacking < tuning.attackers || o.type === 'brute') && !(siege && SS.wall.between(o, pl))) { attacking++; o.wall = null; o.prey = false; o.rest = U.rand(1.0, 1.5); o.atk = 0.75; o.atkDone = false; SS.audio.at('attack', { x: o.x, y: o.y + 1.5, z: o.z }, 0.7, o.type === 'brute' ? 0.6 : U.rand(0.85, 1.2)); }
+    else if (foe && o.stagger <= 0 && o.rest <= 0) { o.foe = foe; o.wall = null; o.prey = false; o.rest = U.rand(1.0, 1.6); o.atk = 0.75; o.atkDone = false; SS.audio.at('attack', { x: o.x, y: o.y + 1.5, z: o.z }, 0.7, U.rand(0.8, 1.15)); }
     if (o.type === 'brute') { o.charge -= dt; if (o.charge < -7 && d > 5 && d < 18 && o.direct) { o.charge = 2.4; SS.audio.at('roar', { x: o.x, y: 1.8, z: o.z }, 1.1, 0.7); } if (o.charge > 0) want = 6.6; }
-    o.think -= dt; if (o.think <= 0) { o.think = U.rand(0.2, 0.35); o.direct = d < 14 && P.navLine(o.x, o.z, pl.x, pl.z); }
-    if (d < 1.0 * o.scale) want = 0; if (o.direct || d < 1.6) { tx = dx / d; tz = dz / d; } else if (P.flowDir(o.x, o.z, flow)) { tx = flow.x; tz = flow.z; } else want = 0;
-    if (!pl.alive && d < 1.6) want = 0;
+    o.think -= dt; if (o.think <= 0) { o.think = U.rand(0.2, 0.35); o.direct = h < 14 && P.navLine(o.x, o.z, pl.x, pl.z); const q = siege && o.z > SS.wall.Z + 0.3 ? SS.fighters.near(o, Math.min(7, h)) : null; o.hunt = q && P.navLine(o.x, o.z, q.x, q.z) ? q : null; /* içeri giren zombi yakınındaki savaşçıya yönelir */ }
+    if (siege && !o.direct && o.stagger <= 0 && P.flowDist(o.x, o.z) < 1) { want = 0; if (!o.camp) { o.camp = true; o.rest = 3; } /* ilk saldırıdan önce oyuncuya yetişecek zaman */ if (o.atk <= 0 && o.rest <= 0) { o.prey = true; o.wall = null; o.atk = 0.75; o.atkDone = false; o.rest = U.rand(5, 8); } }
+    if (h < 1.0 * o.scale) want = 0; if (o.hunt && !foe) { const ex = o.hunt.x - o.x, ez = o.hunt.z - o.z, e = Math.hypot(ex, ez) || 1; tx = ex / e; tz = ez / e; } else if (o.direct || h < 1.6) { tx = dx / d; tz = dz / d; } else if (P.flowDir(o.x, o.z, flow)) { tx = flow.x; tz = flow.z; } else want = 0;
+    if (!pl.alive && h < 1.6) want = 0;
     for (const q of list) { if (q === o || q.dead) continue; const ex = o.x - q.x, ez = o.z - q.z, e2 = ex * ex + ez * ez, rr = 0.42 * (o.scale + q.scale); if (e2 < rr * rr && e2 > 1e-5) { const e = Math.sqrt(e2), f = (rr - e) / rr * 2.2; tx += ex / e * f; tz += ez / e * f; } }
     const tl = Math.hypot(tx, tz) || 1, k = o.type === 'runner' ? 7 : 4; o.vx = U.damp(o.vx, tx / tl * want, k, dt); o.vz = U.damp(o.vz, tz / tl * want, k, dt);
-    const nx = o.x + o.vx * dt, nz = o.z + o.vz * dt, inB = P.isBlocked(o.x, o.z); let moved = 0; if (inB || !P.isBlocked(nx, nz)) { o.x = nx; o.z = nz; moved = 1; } else if (!P.isBlocked(nx, o.z)) { o.x = nx; moved = 1; } else if (!P.isBlocked(o.x, nz)) { o.z = nz; moved = 1; } else { o.vx *= 0.5; o.vz *= 0.5; }
-    o.cur = moved ? Math.hypot(o.vx, o.vz) : 0; o.stuck = want > 0.5 && o.cur < 0.15 && d > 3 ? o.stuck + dt : 0; const face = d < 2.5 ? Math.atan2(dx, dz) : Math.atan2(o.vx, o.vz); if (o.cur > 0.2 || d < 2.5) o.yaw += U.wrapAngle(face - o.yaw) * Math.min(1, dt * (o.type === 'runner' ? 9 : 5));
+    const nx = o.x + o.vx * dt, nz = o.z + o.vz * dt, inB = P.isBlocked(o.x, o.z), wr = 0.3 * o.scale, inW = block.at(o.x, o.z, wr, o.y), wall = inW ? null : block.at(nx, nz, wr, o.y), stop = (x, z) => !inW && block.at(x, z, wr, o.y); let moved = 0; if ((inB || !P.isBlocked(nx, nz)) && !wall) { o.x = nx; o.z = nz; moved = 1; } else if (!P.isBlocked(nx, o.z) && !stop(nx, o.z)) { o.x = nx; moved = 1; } else if (!P.isBlocked(o.x, nz) && !stop(o.x, nz)) { o.z = nz; moved = 1; } else { o.vx *= 0.5; o.vz *= 0.5; }
+    if (wall && o.atk <= 0 && o.rest <= 0 && o.stagger <= 0 && !(siege && SS.wall.tryClimb(o, wall))) { o.wall = wall; o.prey = false; o.rest = U.rand(1.0, 1.5); o.atk = 0.75; o.atkDone = false; SS.audio.at('attack', { x: o.x, y: o.y + 1.5, z: o.z }, 0.5, U.rand(0.8, 1.1)); } // yolunu kesen barikata vurur
+    o.cur = moved ? Math.hypot(o.vx, o.vz) : 0; o.stuck = want > 0.5 && o.cur < 0.15 && h > 3 ? o.stuck + dt : 0; const face = foe && h > 1.5 ? Math.atan2(foe.x - o.x, foe.z - o.z) : h < 2.5 ? Math.atan2(dx, dz) : wall ? Math.atan2(0, 1) : Math.atan2(o.vx, o.vz); if (o.cur > 0.2 || foe || h < 2.5 || (siege && wall)) o.yaw += U.wrapAngle(face - o.yaw) * Math.min(1, dt * (o.type === 'runner' ? 9 : 5));
     o.y = U.damp(o.y, P.floorAt(o.x, o.z, 0.1, o.y + 0.1, 0.3), 14, dt); const before = o.phase; o.phase += dt * o.cur / o.scale * U.lerp(3.3, 2.0, U.smooth(1.5, 4.5, o.cur)); if (d < 14 && Math.floor(before / Math.PI) !== Math.floor(o.phase / Math.PI)) SS.audio.at(o.type === 'brute' ? 'stomp' : 'zstep', { x: o.x, y: 0.1, z: o.z }, o.type === 'brute' ? 0.9 : 0.28, U.rand(0.85, 1.15));
   }
   /** Ara sıra hırlama. */
@@ -188,7 +195,7 @@
 
   /** Tüm zombileri ilerletir ve çizim tamponlarını doldurur. */
   function update(dt, time, pl, simulate) {
-    const cam = G.camera.position, cd = v2.set(0, 0, -1).applyQuaternion(G.camera.quaternion), cdx = cd.x, cdz = cd.z; let corpses = 0; attacking = 0; for (const o of list) if (!o.dead && o.atk > 0) attacking++;
+    const cam = G.camera.position, cd = v2.set(0, 0, -1).applyQuaternion(G.camera.quaternion), cdx = cd.x, cdz = cd.z; let corpses = 0; attacking = 0; for (const o of list) if (!o.dead && o.atk > 0 && !o.wall && !o.prey && !o.foe) attacking++;
     if (simulate) for (let i = list.length - 1; i >= 0; i--) {
       const o = list[i]; if (!o.dead) { think(o, dt, pl, time); if (!o.dead) { const far = Math.hypot(o.x - cam.x, o.z - cam.z); if (far < 34 || ((i + ((time * 60) | 0)) & 1)) pose(o, time); } }
       else { o.deadT += dt; corpses++; o.flash = 0; o.vis = o.rag.rest; stepRagdoll(o, dt); if (o.deadT > 45 || o.sink > 0 || (corpses > 13 && o.deadT > 4)) { o.sink = (o.sink || 0) + dt * 0.25; if (o.sink > 0.6) { list.splice(i, 1); continue; } } }
@@ -203,5 +210,5 @@
   }
 
   const alive = () => { let n = 0; for (const o of list) if (!o.dead) n++; return n; };
-  SS.zombies = { TYPES, tuning, list, init, spawn, update, damage, raycast, noise, wake, sever, alive, clear() { list.length = 0; } };
+  SS.zombies = { TYPES, tuning, list, init, spawn, update, damage, raycast, noise, wake, sever, alive, clear() { list.length = 0; }, /** Aynı iskeleti kullanan savaşçılar için: kemik matrisini dokuya yazma, eklem farkları, ilk boş satır. */ rig: { pack, REL, ROW: MAX, ROWS: GUESTS } };
 })(window.SS);

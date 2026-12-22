@@ -5,8 +5,8 @@
  */
 (function (SS) {
   'use strict';
-  const G = SS.gfx, U = SS.U, P = SS.physics, MAXP = 700, MAXD = 220, MAXC = 40, MAXT = 12;
-  const parts = []; let pGeo, aA, aB, aC, dGeo, dP, dN, dC, dHead = 0, cMesh, casings = [], cHead = 0, tGeo, tPos, tracers = [];
+  const G = SS.gfx, U = SS.U, P = SS.physics, MAXP = 700, MAXD = 220, MAXC = 40, MAXT = 28;
+  const parts = []; let pGeo, aA, aB, aC, dGeo, dP, dN, dC, dHead = 0, cMesh, casings = [], cHead = 0, tGeo, tPos, tCol, tracers = [];
   const flashes = [{ t: 0, d: 1, r: 0, c: [0, 0, 0], p: new THREE.Vector3() }, { t: 0, d: 1, r: 0, c: [0, 0, 0], p: new THREE.Vector3() }];
   const pools = []; // yerde yanan molotof alanları
   const blend = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
@@ -21,8 +21,8 @@
     const dm = new THREE.Mesh(dGeo, G.material(SS.shaders.DECAL_VS, SS.shaders.DECAL_FS, blend)); dm.frustumCulled = false; dm.renderOrder = 60; dm.layers.set(1); G.scene.add(dm);
     const b = new SS.Builder(false); b.tube([0, -0.011, 0], [0, 0.011, 0], 0.0042, 0.0042, 6, { m: SS.textures.L.METAL, c: [0.95, 0.72, 0.32], cap: 1, k: 7 }); cMesh = new THREE.InstancedMesh(b.finish()[0].geo, G.uber('INSTANCED'), MAXC); cMesh.frustumCulled = false; cMesh.layers.set(1); G.scene.add(cMesh);
     const zero = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < MAXC; i++) { cMesh.setMatrixAt(i, zero); casings.push({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), e: new THREE.Euler(), w: new THREE.Vector3() }); }
-    tGeo = new THREE.BufferGeometry(); tPos = new Float32Array(MAXT * 12); const ta = new THREE.BufferAttribute(tPos, 3); ta.setUsage(THREE.DynamicDrawUsage); tGeo.setAttribute('position', ta); const ti = []; for (let i = 0; i < MAXT; i++) { const o = i * 4; ti.push(o, o + 1, o + 2, o, o + 2, o + 3); tracers.push({ t: 0, a: new THREE.Vector3(), b: new THREE.Vector3() }); } tGeo.setIndex(ti);
-    const tm = new THREE.Mesh(tGeo, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'in vec3 position; uniform mat4 viewMatrix, projectionMatrix; void main(){ gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }', fragmentShader: 'precision mediump float; out vec4 c; void main(){ c=vec4(1.0,0.72,0.32,0.55); }' })); tm.frustumCulled = false; tm.renderOrder = 95; G.scene.add(tm);
+    tGeo = new THREE.BufferGeometry(); tPos = new Float32Array(MAXT * 12); const ta = new THREE.BufferAttribute(tPos, 3); ta.setUsage(THREE.DynamicDrawUsage); tGeo.setAttribute('position', ta); tCol = new Float32Array(MAXT * 12); const tc = new THREE.BufferAttribute(tCol, 3); tc.setUsage(THREE.DynamicDrawUsage); tGeo.setAttribute('tint', tc); const ti = []; for (let i = 0; i < MAXT; i++) { const o = i * 4; ti.push(o, o + 1, o + 2, o, o + 2, o + 3); tracers.push({ t: 0, d: 0, v: 0, a: new THREE.Vector3(), b: new THREE.Vector3() }); } tGeo.setIndex(ti);
+    const tm = new THREE.Mesh(tGeo, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'in vec3 position, tint; out vec3 t; uniform mat4 viewMatrix, projectionMatrix; void main(){ t=tint; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }', fragmentShader: 'precision mediump float; in vec3 t; out vec4 c; void main(){ c=vec4(t,0.55); }' })); tm.frustumCulled = false; tm.renderOrder = 95; G.scene.add(tm);
   }
 
   /**
@@ -50,8 +50,8 @@
 
   /** Anlık ışık. slot 0: namlu, slot 1: patlama. */
   function light(slot, x, y, z, c, r, dur) { const f = flashes[slot]; f.p.set(x, y, z); f.c = c; f.r = r; f.t = f.d = dur; }
-  /** Mermi izi çizgisi. */
-  function tracer(a, b) { const t = tracers.reduce((m, q) => (q.t < m.t ? q : m), tracers[0]); t.a.copy(a); t.b.copy(b); t.t = 0.05; }
+  /** Mermi izi çizgisi. speed verilirse (m/sn) iz, boylu boyunca parlamak yerine hedefe doğru uçan kısa bir ışık olur. */
+  function tracer(a, b, speed) { const t = tracers.reduce((m, q) => (q.t < m.t ? q : m), tracers[0]); t.a.copy(a); t.b.copy(b); t.v = speed || 0; t.t = t.d = speed ? a.distanceTo(b) / speed + 0.012 : 0.05; }
   /** Boş kovan fırlatır. */
   function casing(p, v) { const c = casings[cHead]; cHead = (cHead + 1) % MAXC; c.p.copy(p); c.v.copy(v); c.w.set(U.rand(-20, 20), U.rand(-20, 20), U.rand(-20, 20)); c.life = 6; c.rang = false; }
 
@@ -65,7 +65,7 @@
   /** Yerde yanan alan oluşturur (molotof). */
   function firePool(x, y, z, r, dur) { pools.push({ x, y, z, r, t: dur, acc: 0 }); light(1, x, y + 1, z, [24, 10, 2.6], 14, 0.4); }
 
-  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(); let fireAcc = 0;
+  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), ta0 = new THREE.Vector3(), tb0 = new THREE.Vector3(); let fireAcc = 0;
   /** Yakındaki sabit yangınlardan alev/duman/kor üretir. */
   function ambientFires(dt, cam) {
     fireAcc += dt; if (fireAcc < 0.045) return; fireAcc = 0;
@@ -114,10 +114,12 @@
     for (let i = 0; i < MAXC; i++) { const c = casings[i]; if (c.life <= 0) continue; any = true; c.life -= dt; if (c.life <= 0) m4.makeScale(0, 0, 0); else { c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); c.e.x += c.w.x * dt; c.e.y += c.w.y * dt; c.e.z += c.w.z * dt; const fl = P.floorAt(c.p.x, c.p.z, 0, c.p.y + 0.05, 0.02) + 0.006; if (c.p.y < fl) { c.p.y = fl; if (!c.rang) { c.rang = true; SS.audio.at('casing', c.p, 0.35); } c.v.y *= -0.35; c.v.x *= 0.5; c.v.z *= 0.5; c.w.multiplyScalar(0.4); if (Math.abs(c.v.y) < 0.4) { c.v.set(0, 0, 0); c.w.set(0, 0, 0); c.e.x = Math.PI / 2; c.e.z = 0; } } m4.compose(c.p, q4.setFromEuler(c.e), one); } cMesh.setMatrixAt(i, m4); }
     if (any) cMesh.instanceMatrix.needsUpdate = true;
   }
+  /** Çizgi renkleri: eski sabit iz her yerde aynı; uçan iz yağmurdan ayrılsın diye kor kızılı, kuyruğu söner. */
+  const LINE = [1, 0.72, 0.32], HEAD = [6.5, 2.1, 0.5], TAIL = [0.5, 0.1, 0.02];
   /** Mermi çizgilerini kameraya dönük ince şeritler olarak yazar. */
   function updateTracers(dt, cam) {
-    for (let i = 0; i < MAXT; i++) { const t = tracers[i], o = i * 12; if (t.t <= 0) { if (tPos[o] !== 0 || tPos[o + 1] !== 0) tPos.fill(0, o, o + 12); continue; } t.t -= dt; va.subVectors(t.b, t.a); vb.subVectors(cam, t.a); vc.crossVectors(va, vb).normalize().multiplyScalar(0.007); const a = t.a, b = t.b; tPos.set([a.x - vc.x, a.y - vc.y, a.z - vc.z, a.x + vc.x, a.y + vc.y, a.z + vc.z, b.x + vc.x, b.y + vc.y, b.z + vc.z, b.x - vc.x, b.y - vc.y, b.z - vc.z], o); }
-    tGeo.attributes.position.needsUpdate = true;
+    for (let i = 0; i < MAXT; i++) { const t = tracers[i], o = i * 12; if (t.t <= 0) { if (tPos[o] !== 0 || tPos[o + 1] !== 0) tPos.fill(0, o, o + 12); continue; } t.t -= dt; va.subVectors(t.b, t.a); vb.subVectors(cam, t.a); vc.crossVectors(va, vb).normalize().multiplyScalar(0.007); let a = t.a, b = t.b, wa = 1, wb = 1; const ca = t.v ? TAIL : LINE, cb = t.v ? HEAD : LINE; tCol.set([...ca, ...ca, ...cb, ...cb], o); if (t.v) { const l = va.length() || 1, s = (t.d - t.t) * t.v; a = ta0.copy(t.a).addScaledVector(va, Math.min(1, Math.max(0, s - 7) / l)); b = tb0.copy(t.a).addScaledVector(va, Math.min(1, (s + 1.5) / l)); wa = 1 + a.distanceTo(cam) * 0.10; wb = 1 + b.distanceTo(cam) * 0.16; } /* uzakta en az bir piksel kalsın */ tPos.set([a.x - vc.x * wa, a.y - vc.y * wa, a.z - vc.z * wa, a.x + vc.x * wa, a.y + vc.y * wa, a.z + vc.z * wa, b.x + vc.x * wb, b.y + vc.y * wb, b.z + vc.z * wb, b.x - vc.x * wb, b.y - vc.y * wb, b.z - vc.z * wb], o); }
+    tGeo.attributes.position.needsUpdate = tGeo.attributes.tint.needsUpdate = true;
   }
 
   const glows = [];

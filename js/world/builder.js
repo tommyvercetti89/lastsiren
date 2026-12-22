@@ -14,7 +14,7 @@
 
   class Builder {
     /** @param {boolean} chunked true ise geometri konuma göre parçalara ayrılır (harita). */
-    constructor(chunked) { this.chunked = !!chunked; this.groups = new Map(); this.M = new THREE.Matrix4(); this.N = new THREE.Matrix3(); this.stack = []; }
+    constructor(chunked) { this.chunked = !!chunked; this.groups = new Map(); this.M = new THREE.Matrix4(); this.N = new THREE.Matrix3(); this.stack = []; /** Boş değilse eklenenler ayrı parçalarda toplanır ve su yansımasında çizilmez (kapalı mekân). */ this.zone = ''; }
 
     /** Yerel dönüşüm ekler: konum + yaw (y), pitch (x), roll (z). pop() ile geri alınır. */
     push(x, y, z, yaw, pitch, roll) {
@@ -26,9 +26,9 @@
 
     /** Verilen dünya noktasının ait olduğu parça tamponunu döndürür. */
     _group(p, o) {
-      const key = (o.ground ? 'g' : 'm') + (this.chunked ? Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL) : '');
+      const key = this.zone + (o.ground ? 'g' : 'm') + (this.chunked ? Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL) : '');
       let g = this.groups.get(key);
-      if (!g) { g = { ground: !!o.ground, p: [], n: [], u: [], c: [], m: [], i: [] }; this.groups.set(key, g); }
+      if (!g) { g = { ground: !!o.ground, zone: this.zone, p: [], n: [], u: [], c: [], m: [], i: [] }; this.groups.set(key, g); }
       return g;
     }
 
@@ -135,7 +135,7 @@
       return this;
     }
 
-    /** Biriken verilerden BufferGeometry listesi üretir. @returns {{geo:THREE.BufferGeometry, ground:boolean}[]} */
+    /** Biriken verilerden BufferGeometry listesi üretir. @returns {{geo:THREE.BufferGeometry, ground:boolean, zone:string}[]} */
     finish() {
       const out = [];
       for (const g of this.groups.values()) {
@@ -144,7 +144,7 @@
         b.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.u), 2)); b.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(g.c), 4, true));
         b.setAttribute('mat', new THREE.BufferAttribute(new Uint8Array(g.m), 4, false));
         b.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(g.i) : new Uint16Array(g.i), 1)); b.computeBoundingSphere(); b.computeBoundingBox();
-        out.push({ geo: b, ground: g.ground });
+        out.push({ geo: b, ground: g.ground, zone: g.zone });
       }
       this.groups.clear(); return out;
     }

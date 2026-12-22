@@ -12,16 +12,24 @@
 (function (SS) {
   'use strict';
   const L = SS.textures.L, P = SS.physics, R = SS.props, G = SS.gfx, rnd = SS.U.rng(77);
-  /** Görev ve eşya noktaları (diğer modüller buradan okur). */
+  /**
+   * Görev ve eşya noktaları (diğer modüller buradan okur). Sigorta, silah ve sarf malzemeleri için burada
+   * gerekenden FAZLA yer vardır; items.js her oyunda bunlardan rastgele seçer (kaç tane: counts).
+   * Yeni yer eklerken oyuncunun oraya yürüyüp uzanabildiğinden emin ol. place: bölge adının i18n anahtarı.
+   */
   const spots = {
     start: { x: 0.5, z: 37, yaw: 0 },
-    fuses: [{ x: 24.6, y: 1.0, z: -21.8, name: 'Market deposu' }, { x: -23.4, y: 0.95, z: -10.2, name: 'Karakol' }, { x: -25.2, y: 1.05, z: 45.6, name: 'Oto tamirhane' }],
+    counts: { ammo: 8, med: 7, molotov: 5, parts: 6 },
+    fuses: [
+      { x: 24.6, y: 1.0, z: -21.8, place: 'z.market' }, { x: 10.95, y: 1.13, z: -9.3, place: 'z.market' }, { x: -22.4, y: 0.79, z: -10, place: 'z.police' }, { x: -14.1, y: 1.18, z: -14, place: 'z.police' }, { x: -25.2, y: 1.05, z: 45.6, place: 'z.garage' }, { x: -22.4, y: 1.0, z: 45.2, place: 'z.garage' },
+      { x: 44.0, y: 1.05, z: 14.2, place: 'z.gas' }, { x: 36, y: 0.15, z: 18.5, place: 'z.gas' }, { x: -28, y: 0.47, z: 27, place: 'z.park' }, { x: -33.4, y: 0.47, z: 23, place: 'z.park' }
+    ],
     substation: { x: -38, y: 1.3, z: -29.6 }, radio: { x: -12.2, y: 1.1, z: -19.9 }, exit: { x: 0, z: -48 },
-    weapons: [{ id: 'shotgun', x: -17, y: 1.0, z: -20.6 }, { id: 'rifle', x: 42.6, y: 1.05, z: 14.2 }, { id: 'sniper', x: -44.4, y: 1.15, z: -13.6 }],
-    ammo: [[-11, 40, 0.12], [13, -20.5, 0.12], [-20, -10, 0.12], [36, 23.5, 0.12], [-30, -34, 0], [38, -30, 0], [-28, 16.4, 0], [3, -34, 0]],
-    med: [[2.2, 33.4, 0], [25.4, -9.8, 0.12], [-10.6, -9.6, 0.12], [44.6, 24.5, 0.12], [-24, 36, 0.12], [-46, -43, 0], [31, -43, 0]],
-    molotov: [[16.6, 21.8, 0.15], [-22, 46.6, 0.12], [30, -12, 0], [-34, 27, 0], [-29, -44, 0]],
-    parts: [[12.0, -20.5, 0.12], [-20, -9.0, 0.12], [-24.9, 35.2, 0.12], [36.9, 23.5, 0.12], [-31, -32, 0], [37, -30, 0]],
+    loot: ['shotgun', 'rifle', 'sniper'], weapons: [{ x: -17, y: 0.97, z: -21.25 }, { x: 42.6, y: 1.05, z: 14.2 }, { x: -44.4, y: 1.15, z: -13.6 }, { x: -14.1, y: 1.18, z: -16.5 }, { x: 25.6, y: 1.05, z: -20.2 }, { x: 45.4, y: 1.03, z: 30.6 }, { x: -23.8, y: 1.01, z: 45.2 }],
+    ammo: [[-11, 40, 0.12], [13, -20.5, 0.12], [-20, -10, 0.12], [36, 23.5, 0.12], [-30, -34, 0], [38, -30, 0], [-28, 16.4, 0], [3, -34, 0], [23.5, -20.5, 0.12], [22, -12, 0.12], [45, 18, 0.12], [-19, 22.5, 0], [7.5, -30, 0.13], [-42, -30, 0]],
+    med: [[2.2, 33.4, 0], [25.4, -9.8, 0.12], [-10.6, -9.6, 0.12], [44.6, 24.5, 0.12], [-24, 36, 0.12], [-46, -43, 0], [31, -43, 0], [-14, 36, 0.12], [-22.5, -15, 0.12], [35, 13, 0.12], [-41, 23.5, 0], [24, 30, 0]],
+    molotov: [[16.6, 21.8, 0.15], [-22, 46.6, 0.12], [30, -12, 0], [-34, 27, 0], [-29, -44, 0], [-7.5, -20, 0.13], [14, 27, 0], [35, -18, 0], [-46, 20, 0]],
+    parts: [[12.0, -20.5, 0.12], [-20, -9.0, 0.12], [-24.9, 35.2, 0.12], [36.9, 23.5, 0.12], [-31, -32, 0], [37, -30, 0], [13.5, -14, 0.12], [-34, -29, 0], [18, -26, 0], [2, -41, 0], [-39.5, 18, 0], [44, -26, 0]],
     barrels: [[12.6, 11, 0], [29.6, 17.6, 0], [-10.4, 45.5, 0.12], [-31, -24.6, 0], [34, -22, 0], [4.6, -20.4, 0], [-22, -2.8, 0], [21, 3.4, 0], [-4.6, 16.8, 0]]
   };
   let gate = null, substationLamp = null;
@@ -134,12 +142,11 @@
   }
 
   /** Kuzey kapısı: kuleler + yukarı kalkan ağır çelik kapı. */
-  function northGate(B, mat, depthMat) {
+  function northGate(B, area, mat, depthMat) {
     for (const s of [1, -1]) { R.block(B, s > 0 ? 6.0 : -9, 0, -46.6, s > 0 ? 9 : -6.0, 7.4, -44.6, { m: L.CONCRETE, c: [0.8, 0.8, 0.78], s: 0.4 }); B.box(s > 0 ? 6.5 : -7.5, 6.6, -44.6, s > 0 ? 7.5 : -6.5, 7.0, -44.3, { m: L.PAINT, c: [0.9, 0.95, 1], e: 9, k: 3 }); R.light(B, s * 5.6, 6.4, -43.6, [4.0, 4.6, 5.4], 14, { powered: true, cone: 0.35, d: [0, -0.8, 0.6] }); }
     B.box(-6, 5.2, -46.5, 6, 7.0, -44.7, { m: L.CONCRETE, c: [0.8, 0.8, 0.78], s: 0.4 }); P.add(0, -45.6, 6, 0.9, 5.2, 7, 0); B.push(0, 0, -44.7); R.sign(B, 0, 5.6, 0.16, 7.2, 0.9, 7, { e: 3.5 }); B.pop(); R.barrier(B, -5, -42.4, 0.2); R.barrier(B, 5, -42.8, -0.3);
     const g = new SS.Builder(false); g.box(-6, 0, -0.18, 6, 5.2, 0.18, { m: L.RUST, c: [0.66, 0.68, 0.7], s: 0.35 }); for (let i = -5; i <= 5; i += 2) g.box(i - 0.12, 0, 0.18, i + 0.12, 5.2, 0.32, { m: L.RUST, c: [0.55, 0.56, 0.58], s: 0.5 }); for (const y of [0.3, 2.5, 4.7]) g.box(-6, y, 0.18, 6, y + 0.22, 0.36, { m: L.RUST, c: [0.8, 0.6, 0.15], s: 0.5 });
-    const geo = g.finish()[0].geo, mesh = new THREE.Mesh(geo, mat); mesh.position.set(0, 0, -45.4); mesh.updateMatrix(); mesh.matrixAutoUpdate = false; G.scene.add(mesh);
-    let sh = null; if (depthMat) { sh = new THREE.Mesh(geo, depthMat); sh.matrixAutoUpdate = false; sh.matrix.copy(mesh.matrix); G.shadowScene.add(sh); }
+    const geo = g.finish()[0].geo, { mesh, sh } = SS.area.piece(area, geo, mat, depthMat); mesh.position.set(0, 0, -45.4); mesh.updateMatrix(); if (sh) sh.matrix.copy(mesh.matrix);
     gate = { mesh, sh, box: P.add(0, -45.4, 6, 0.3, 0, 5.2, 0, { mat: 'metal' }), open: 0 };
   }
 
@@ -156,24 +163,18 @@
     inst(profile.rain, SS.shaders.RAIN_VS, SS.shaders.RAIN_FS, 90, [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]); inst(Math.round(profile.rain * 0.22), SS.shaders.SPLASH_VS, SS.shaders.SPLASH_FS, 80, [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]);
   }
 
-  let volumes = null;
-  /** Işık hacmini elektrik durumuna göre değiştirir. */
-  function setPower(on) { const v = on ? volumes.on : volumes.off; G.shared.uVolL.value = v.light; G.shared.uVolD.value = v.dir; G.shared.uPower.value = on ? 1 : 0; }
+  /** Etkin alanın ışık hacmini elektrik durumuna göre değiştirir. */
+  function setPower(on) { const vs = SS.area.current.volumes, v = on ? vs.on : vs.off; G.shared.uVolL.value = v.light; G.shared.uVolD.value = v.dir; G.shared.uPower.value = on ? 1 : 0; }
 
-  /** Haritanın tamamını kurar. */
+  /** Kasabayı kurar ve etkinleştirir. @returns {Promise<THREE.Material>} harita materyali (eşyalar da kullanır) */
   async function build(profile, progress) {
-    const B = new SS.Builder(true), mat = G.uber(''), dm = profile.shadow ? G.depthOnly('') : null;
-    ground(B); northWest(B); northEast(B); southEast(B); southWest(B); streets(B); northGate(B, mat, dm); await progress(0.35);
-    let tris = 0;
-    for (const { geo, ground: gr } of B.finish()) {
-      const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = false; if (gr) m.layers.set(1); G.scene.add(m); tris += geo.index.count / 3;
-      if (dm && !gr) { const s = new THREE.Mesh(geo, dm); s.matrixAutoUpdate = false; G.shadowScene.add(s); }
-    }
-    await progress(0.5); const boxes = P.boxes.filter((b) => b.active);
-    volumes = await SS.lightVolume.bake(R.out.lights, boxes, (k) => progress(0.5 + k * 0.45)); G.shared.uRoof.value = SS.lightVolume.roofMap(boxes);
-    P.buildNav(); weather(profile); setPower(false); await progress(1); console.info('[harita] ' + tris + ' üçgen, ' + P.boxes.length + ' çarpışma kutusu, ' + R.out.lights.length + ' ışık');
+    const area = SS.area.open('town'), B = new SS.Builder(true), mat = G.uber(''), dm = profile.shadow ? G.depthOnly('') : null;
+    ground(B); northWest(B); northEast(B); southEast(B); southWest(B); streets(B); northGate(B, area, mat, dm); await progress(0.35);
+    await SS.area.close(area, B, { mat, depthMat: dm, spots, view: { y: 2.3, z: 22, dz: 9, ly: 2.6, lz: -30 } }, (k) => progress(0.35 + k * 0.6));
+    SS.area.use('town'); P.buildNav(); weather(profile); setPower(false); await progress(1);
     return mat;
   }
 
-  SS.map = { spots, build, setPower, setGate, get gate() { return gate; }, fires: R.out.fires, beacons: R.out.beacons };
+  // spots, fires, beacons ve view, etkin alana göre SS.area.use() tarafından değiştirilir.
+  SS.map = { spots, build, setPower, setGate, get gate() { return gate; }, fires: [], beacons: [], sounds: [], shelter: null, view: null };
 })(window.SS);

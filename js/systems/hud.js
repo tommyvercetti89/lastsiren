@@ -14,7 +14,7 @@
 
   /** Silah adı ve yuvaları. */
   function weapons() { const W = SS.weapons; text(els.wname, SS.t('w.' + W.current)); text(els.wkind, SS.t('k.' + W.current)); els.slots.replaceChildren(...W.ORDER.map((id) => { const s = document.createElement('span'); s.textContent = W.DEF[id].key; s.className = (W.inv[id] ? 'own' : '') + (id === W.current ? ' on' : ''); return s; })); ammo(); items(); }
-  function ammo() { const w = SS.weapons.inv[SS.weapons.current]; text(els.mag, w.mag); text(els.res, w.res === Infinity ? '∞' : w.res); els.mag.classList.toggle('low', w.mag <= SS.weapons.DEF[SS.weapons.current].mag * 0.25); }
+  function ammo() { if (SS.weapons.current === 'mgun') { const M = SS.mgun; text(els.mag, SS.t('pct', { n: Math.round(M.heat * 100) })); text(els.res, SS.t(M.hot ? 'mgHot' : 'mgHeat')); els.mag.classList.toggle('low', M.hot || M.heat > 0.75); return; } const w = SS.weapons.inv[SS.weapons.current]; text(els.mag, w.mag); text(els.res, w.res === Infinity ? '∞' : w.res); els.mag.classList.toggle('low', w.mag <= SS.weapons.DEF[SS.weapons.current].mag * 0.25); }
   function items() { text(els.meds, SS.player.medkits); text(els.mols, SS.player.molotovs); text(els.nparts, SS.mods.parts); text(els.tmeds, SS.player.medkits); text(els.tmols, SS.player.molotovs); text(els.tparts, SS.mods.parts); }
   /** Parmakla oynarken klavye tuşu ipuçlarını ([H] kullan gibi) metinden çıkarır. */
   function noKeys(s) { if (!SS.input.touch) return s; s = String(s).replace(/\s*\[[BGH]\].*$/, '').replace(/\[E\]\s*/, ''); return s.charAt(0).toLocaleUpperCase(SS.i18n.lang) + s.slice(1); }
@@ -25,7 +25,7 @@
   let subT = 0;
   /** Alt yazı (telsiz konuşmaları). */
   function subtitle(s, sec) { text(els.subtitle, s); els.subtitle.classList.add('show'); subT = sec || 5; }
-  function objective(t, sub) { text(els.objective, t); text(els.objsub, sub || ''); }
+  function objective(t, sub) { text(els.objective, t); sub = sub || ''; text(els.objsub, SS.input.touch ? sub.replace(/\[X\]\s*/, '') : sub); }
   function hitmarker(head, kill) { hitT = 0.16; els.hit.className = kill ? 'kill' : head ? 'head' : ''; }
   /** Hasarın geldiği yönü gösterir. ang: dünya açısı. */
   function damageFrom(ang) { const d = dmg.reduce((a, b) => (b.t < a.t ? b : a)); d.t = 1.3; d.a = ang; }
@@ -35,7 +35,7 @@
   function scope(on) { if (on !== scoped) { scoped = on; els.scope.hidden = !on; } }
 
   function update(dt, time) {
-    const p = SS.player, W = SS.weapons; text(els.hp, Math.ceil(p.hp)); style(els.hpfill, 'transform', 'scaleX(' + (p.hp / 100).toFixed(3) + ')'); els.hpfill.classList.toggle('low', p.hp < 35); style(els.stam, 'transform', 'scaleX(' + p.stamina.toFixed(2) + ')'); style(els.stam, 'opacity', p.stamina > 0.98 ? '0' : '1');
+    const p = SS.player, W = SS.weapons; text(els.hp, Math.ceil(p.hp)); style(els.hpfill, 'transform', 'scaleX(' + (p.hp / p.maxHp).toFixed(3) + ')'); els.hpfill.classList.toggle('low', p.hp < 35); style(els.stam, 'transform', 'scaleX(' + p.stamina.toFixed(2) + ')'); style(els.stam, 'opacity', p.stamina > 0.98 ? '0' : '1');
     const gap = Math.round(6 + W.spread * innerHeight * 0.42); style(els.cross, 'opacity', p.alive && W.ads < 0.4 && !p.sprint && p.healing <= 0 ? '1' : '0'); if (cache.get('gap') !== gap) { cache.set('gap', gap); els.cross.style.setProperty('--g', gap + 'px'); } hitT -= dt; style(els.hit, 'opacity', hitT > 0 ? '1' : '0');
     for (const d of dmg) { if (d.t > 0) { d.t -= dt; d.el.style.opacity = U.clamp(d.t, 0, 1); d.el.style.transform = 'rotate(' + (Math.PI - (d.a - p.yaw)) + 'rad) translateY(-21vh)'; } else if (d.el.style.opacity !== '0') d.el.style.opacity = '0'; }
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) els.banner.parentElement.classList.remove('show'); } if (subT > 0) { subT -= dt; if (subT <= 0) els.subtitle.classList.remove('show'); }
